@@ -2,11 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="할 일" />
-  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Cdefs%3E%3ClinearGradient id='bg' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='65%25' stop-color='%23f0f9ff'/%3E%3Cstop offset='100%25' stop-color='%237dd3fc'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='180' height='180' rx='40' fill='url(%23bg)'/%3E%3Crect x='26' y='26' width='128' height='128' rx='32' fill='rgba(255,255,255,0.65)' stroke='rgba(255,255,255,0.95)' stroke-width='3'/%3E%3Cpath d='M58 92l20 20 44-46' fill='none' stroke='%230284c7' stroke-width='13' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>리퀴드 글래스 할 일 관리</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
@@ -39,10 +35,7 @@
       font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
       overflow-x: hidden;
       min-height: 100vh;
-      min-height: 100dvh;
       position: relative;
-      padding-top: env(safe-area-inset-top);
-      padding-bottom: env(safe-area-inset-bottom);
     }
 
     /* 하단 1/3 영역 유리 투과감을 살려주는 은은한 하늘빛 오브 */
@@ -203,14 +196,19 @@
       touch-action: none;
     }
 
+    .shiftable-card {
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
     .dragging-card {
-      opacity: 0.95;
-      transform: scale(1.03) !important;
+      opacity: 0.96;
+      transform: translate3d(0, var(--drag-y, 0px), 0) scale(1.03) !important;
       animation: none !important;
+      transition: box-shadow 0.18s ease !important;
       z-index: 50;
       box-shadow:
-        0 22px 44px rgba(14, 165, 233, 0.18),
-        0 8px 20px rgba(15, 23, 42, 0.08),
+        0 24px 48px rgba(14, 165, 233, 0.2),
+        0 10px 22px rgba(15, 23, 42, 0.1),
         inset 0 2px 3px rgba(255, 255, 255, 1);
     }
 
@@ -325,7 +323,7 @@
     let currentFilter = 'all';
     let isEditMode = false;
     let pressTimer = null;
-    let activeDragId = null;
+    let dragState = null;
 
     function saveTodos() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
@@ -441,6 +439,10 @@
       if (e) e.stopPropagation();
       const todo = todos.find((t) => t.id === todoId);
       if (todo) {
+        const targetSub = todo.subtasks.find((s) => s.id === subId);
+        const label = targetSub ? `"${targetSub.title}"` : '이 세부 항목';
+        if (!window.confirm(`${label}을(를) 정말 삭제할까요?`)) return;
+
         todo.subtasks = todo.subtasks.filter((s) => s.id !== subId);
         saveTodos();
         render();
@@ -467,6 +469,8 @@
       if (e) e.stopPropagation();
       const todo = todos.find((t) => t.id === todoId);
       if (!todo) return;
+      if (!window.confirm('차수표를 정말 삭제할까요?')) return;
+
       todo.matrix = null;
       saveTodos();
       render();
@@ -490,6 +494,11 @@
       if (e) e.stopPropagation();
       const todo = todos.find((t) => t.id === todoId);
       if (!todo || !todo.matrix) return;
+
+      const targetRow = todo.matrix.rows.find((r) => r.id === rowId);
+      const label = targetRow ? `"${targetRow.label}"` : '이 행';
+      if (!window.confirm(`${label} 행을 정말 삭제할까요?`)) return;
+
       todo.matrix.rows = todo.matrix.rows.filter((r) => r.id !== rowId);
       if (todo.matrix.rows.length === 0) {
         todo.matrix = null;
@@ -543,6 +552,10 @@
 
     function deleteTodo(id, e) {
       if (e) e.stopPropagation();
+      const target = todos.find((t) => t.id === id);
+      const label = target ? `"${target.title}"` : '이 할 일';
+      if (!window.confirm(`${label}을(를) 정말 삭제할까요?`)) return;
+
       todos = todos.filter((t) => t.id !== id);
       if (todos.length === 0) isEditMode = false;
       saveTodos();
@@ -558,7 +571,7 @@
 
     function exitEditMode() {
       isEditMode = false;
-      activeDragId = null;
+      dragState = null;
       render();
     }
 
@@ -583,23 +596,115 @@
       return Math.round(((subDone + matrixDone) / totalItems) * 100);
     }
 
-    // 꾹 누르기(편집 모드 진입) 및 실시간 포인터 드래그 순서 변경
+    function startDraggingCard(cardEl, todoId, clientY) {
+      const container = document.getElementById('todo-list-container');
+      const cards = Array.from(container.querySelectorAll('[data-todo-id]'));
+      const draggedIdx = cards.findIndex((el) => el.getAttribute('data-todo-id') === todoId);
+      if (draggedIdx === -1) return;
+
+      const cardRect = cardEl.getBoundingClientRect();
+      const gap = 14;
+      const step = cardRect.height + gap;
+
+      cards.forEach((el) => {
+        el.style.transform = '';
+        el.style.removeProperty('--drag-y');
+        el.classList.remove('dragging-card');
+      });
+
+      cardEl.classList.add('dragging-card');
+      cardEl.style.setProperty('--drag-y', '0px');
+
+      dragState = {
+        todoId,
+        cardEl,
+        cards,
+        draggedIdx,
+        targetIdx: draggedIdx,
+        startY: clientY,
+        step
+      };
+    }
+
+    function updateDragPositions(clientY) {
+      if (!dragState) return;
+      const deltaY = clientY - dragState.startY;
+      dragState.cardEl.style.setProperty('--drag-y', `${deltaY}px`);
+
+      const offsetSteps = Math.round(deltaY / dragState.step);
+      const nextTargetIdx = Math.max(
+        0,
+        Math.min(dragState.cards.length - 1, dragState.draggedIdx + offsetSteps)
+      );
+
+      if (nextTargetIdx === dragState.targetIdx) return;
+      dragState.targetIdx = nextTargetIdx;
+
+      dragState.cards.forEach((el, idx) => {
+        if (idx === dragState.draggedIdx) return;
+
+        let shift = 0;
+        if (dragState.draggedIdx < nextTargetIdx && idx > dragState.draggedIdx && idx <= nextTargetIdx) {
+          shift = -dragState.step;
+        } else if (dragState.draggedIdx > nextTargetIdx && idx >= nextTargetIdx && idx < dragState.draggedIdx) {
+          shift = dragState.step;
+        }
+        el.style.transform = shift ? `translate3d(0, ${shift}px, 0)` : '';
+      });
+    }
+
+    function finishDraggingCard() {
+      if (!dragState) return;
+      const { draggedIdx, targetIdx, cards } = dragState;
+      dragState = null;
+
+      cards.forEach((el) => {
+        el.style.transform = '';
+        el.style.removeProperty('--drag-y');
+        el.classList.remove('dragging-card');
+      });
+
+      if (draggedIdx !== targetIdx) {
+        const visibleIds = cards.map((el) => el.getAttribute('data-todo-id'));
+        const movedId = visibleIds.splice(draggedIdx, 1)[0];
+        visibleIds.splice(targetIdx, 0, movedId);
+
+        const todoMap = new Map(todos.map((t) => [t.id, t]));
+        const visibleSet = new Set(visibleIds);
+        const reorderedVisible = visibleIds.map((id) => todoMap.get(id)).filter(Boolean);
+
+        let visibleCursor = 0;
+        todos = todos.map((item) => {
+          if (visibleSet.has(item.id)) {
+            return reorderedVisible[visibleCursor++];
+          }
+          return item;
+        });
+
+        saveTodos();
+        render();
+      }
+    }
+
+    // 꾹 누르기(편집 모드 진입) 및 부드러운 포인터 드래그 순서 변경
     function bindCardInteractions(cardEl, todoId) {
       cardEl.addEventListener('pointerdown', (e) => {
         if (e.target.closest('button') || e.target.closest('input')) return;
 
         if (isEditMode) {
-          activeDragId = todoId;
-          cardEl.classList.add('dragging-card');
+          startDraggingCard(cardEl, todoId, e.clientY);
           try { cardEl.setPointerCapture(e.pointerId); } catch (_) {}
           return;
         }
 
+        const startY = e.clientY;
         pressTimer = setTimeout(() => {
+          pressTimer = null;
           enterEditMode();
-          activeDragId = todoId;
           const updatedCard = document.querySelector(`[data-todo-id="${todoId}"]`);
-          if (updatedCard) updatedCard.classList.add('dragging-card');
+          if (updatedCard) {
+            startDraggingCard(updatedCard, todoId, startY);
+          }
         }, 420);
       });
 
@@ -616,29 +721,9 @@
 
     // 전역 포인터 이동/종료 처리
     document.addEventListener('pointermove', (e) => {
-      if (!isEditMode && pressTimer) {
-        return;
-      }
-      if (!isEditMode || !activeDragId) return;
-
+      if (!dragState) return;
       e.preventDefault();
-      const targetEl = document.elementFromPoint(e.clientX, e.clientY);
-      const overCard = targetEl ? targetEl.closest('[data-todo-id]') : null;
-      if (!overCard) return;
-
-      const overId = overCard.getAttribute('data-todo-id');
-      if (overId && overId !== activeDragId) {
-        const fromIdx = todos.findIndex((t) => t.id === activeDragId);
-        const toIdx = todos.findIndex((t) => t.id === overId);
-        if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
-          const [moved] = todos.splice(fromIdx, 1);
-          todos.splice(toIdx, 0, moved);
-          saveTodos();
-          render();
-          const draggedEl = document.querySelector(`[data-todo-id="${activeDragId}"]`);
-          if (draggedEl) draggedEl.classList.add('dragging-card');
-        }
-      }
+      updateDragPositions(e.clientY);
     }, { passive: false });
 
     document.addEventListener('pointerup', () => {
@@ -646,9 +731,24 @@
         clearTimeout(pressTimer);
         pressTimer = null;
       }
-      if (activeDragId) {
-        activeDragId = null;
-        document.querySelectorAll('.dragging-card').forEach((el) => el.classList.remove('dragging-card'));
+      if (dragState) {
+        finishDraggingCard();
+      }
+    });
+
+    document.addEventListener('pointercancel', () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+      if (dragState) {
+        const { cards } = dragState;
+        dragState = null;
+        cards.forEach((el) => {
+          el.style.transform = '';
+          el.style.removeProperty('--drag-y');
+          el.classList.remove('dragging-card');
+        });
       }
     });
 
@@ -799,7 +899,7 @@
         const progress = getProgress(todo);
         const card = document.createElement('div');
         card.setAttribute('data-todo-id', todo.id);
-        card.className = `liquid-glass rounded-[24px] p-4 transition-all duration-200 ${isEditMode ? 'jiggle-mode cursor-grab' : ''}`;
+        card.className = `liquid-glass shiftable-card rounded-[24px] p-4 transition-all duration-200 ${isEditMode ? 'jiggle-mode cursor-grab' : ''}`;
 
         const deleteBadgeHtml = isEditMode
           ? `<button
@@ -922,13 +1022,6 @@
         container.appendChild(card);
       });
     }
-
-    // 바깥 영역 터치 시 편집 모드 해제
-    document.addEventListener('click', (e) => {
-      if (isEditMode && !e.target.closest('[data-todo-id]') && !e.target.closest('#edit-mode-bar')) {
-        exitEditMode();
-      }
-    });
 
     updateDateBadge();
     render();
