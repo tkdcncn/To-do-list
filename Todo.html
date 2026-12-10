@@ -1,3 +1,9 @@
+할 일 복제 시 세부 항목과 차수표의 구조(항목명·차수명)는 그대로 유지하고 체크 상태와 진행률만 미완료(0%)로 초기화되도록 duplicateTodo 함수를 수정한 전체 HTML 코드입니다.
+변경된 부분
+ * 메인 할 일의 completed: false
+ * 세부 항목 리스트(subtasks)의 각 항목 completed: false
+ * 차수표(matrix.rows)의 각 체크박스 배열 checks를 모두 false로 초기화
+수정된 전체 HTML 코드
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -96,4 +102,1557 @@
       );
     }
 
-    html, body
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(
+        180deg,
+        var(--bg-top) 0%,
+        var(--bg-top) 66.6%,
+        var(--bg-mid) 78%,
+        var(--bg-bottom) 100%
+      );
+      color: var(--text-main);
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+      transition: background 0.35s ease, color 0.35s ease;
+    }
+
+    /* 하단 1/3 영역 유리 투과감을 살려주는 은은한 오브 */
+    body::after {
+      content: '';
+      position: fixed;
+      bottom: -80px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 120vw;
+      height: 36vh;
+      background: radial-gradient(
+        ellipse at center,
+        var(--orb-color) 0%,
+        transparent 80%
+      );
+      pointer-events: none;
+      z-index: 0;
+      transition: background 0.35s ease;
+    }
+
+    /* 세로 3단 풀스크린 스냅 컨테이너 */
+    #vertical-pager {
+      height: 100dvh;
+      width: 100%;
+      overflow-y: auto;
+      scroll-snap-type: y mandatory;
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+      position: relative;
+      z-index: 10;
+    }
+
+    .snap-page {
+      height: 100dvh;
+      width: 100%;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* 물방울 탄성 전환 효과 */
+    .droplet-content {
+      transition:
+        transform 0.52s cubic-bezier(0.22, 1.18, 0.36, 1),
+        opacity 0.38s ease;
+      transform: scale(0.95);
+      opacity: 0.72;
+      will-change: transform, opacity;
+    }
+
+    .snap-page.is-active .droplet-content {
+      transform: scale(1);
+      opacity: 1;
+    }
+
+    /* 달력 가로 스와이프 컨테이너 */
+    #calendar-slider {
+      display: flex;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+    }
+
+    .calendar-slide {
+      flex: 0 0 100%;
+      width: 100%;
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+    }
+
+    /* 3D 리퀴드 글래스 카드 스타일 */
+    .liquid-glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      border-top: 1.5px solid var(--glass-border-top);
+      border-left: 1.5px solid var(--glass-border-top);
+      border-right: 1px solid rgba(226, 232, 240, 0.25);
+      border-bottom: 1.5px solid var(--glass-border-bottom);
+      box-shadow:
+        0 12px 30px -6px rgba(15, 23, 42, 0.09),
+        inset 0 1.5px 2.5px rgba(255, 255, 255, 0.35);
+      position: relative;
+      z-index: 1;
+      transition: background 0.3s ease, border-color 0.3s ease;
+    }
+
+    /* 3D 리퀴드 글래스 입력창 알약 스타일 */
+    .liquid-glass-pill {
+      background: var(--glass-pill-bg);
+      backdrop-filter: blur(24px) saturate(165%);
+      -webkit-backdrop-filter: blur(24px) saturate(165%);
+      border-top: 1.5px solid var(--glass-border-top);
+      border-left: 1.5px solid var(--glass-border-top);
+      border-right: 1px solid rgba(226, 232, 240, 0.28);
+      border-bottom: 1.5px solid var(--glass-border-bottom);
+      box-shadow:
+        0 14px 34px -6px rgba(15, 23, 42, 0.1),
+        inset 0 2px 3px rgba(255, 255, 255, 0.4);
+      transition: all 0.28s cubic-bezier(0.22, 1.2, 0.36, 1);
+      position: relative;
+      z-index: 1;
+    }
+
+    .liquid-glass-pill:focus-within {
+      transform: scale(1.015);
+    }
+
+    .liquid-tab-active {
+      background: var(--accent-active-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-top: 1.5px solid rgba(255, 255, 255, 0.65);
+      border-left: 1px solid rgba(255, 255, 255, 0.45);
+      box-shadow: var(--accent-active-shadow);
+      color: var(--accent-active-text);
+      font-weight: 600;
+    }
+
+    /* 3D 볼록 글래스 체크박스 */
+    .glass-checkbox {
+      width: 24px;
+      height: 24px;
+      border-radius: 9999px;
+      background: var(--glass-pill-bg);
+      border-top: 1.5px solid var(--glass-border-top);
+      border-left: 1.5px solid var(--glass-border-top);
+      border-right: 1px solid rgba(203, 213, 225, 0.35);
+      border-bottom: 1px solid var(--glass-border-bottom);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .glass-checkbox.checked {
+      background: linear-gradient(145deg, var(--accent-solid), var(--accent-solid-strong));
+      border-top: 1.5px solid rgba(255, 255, 255, 0.85);
+    }
+
+    body.dark-mode .glass-checkbox.checked svg {
+      color: #111827;
+    }
+
+    /* 차수 매트릭스 테이블 글래스 컨테이너 */
+    .glass-matrix-box {
+      background: var(--matrix-bg);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+    }
+
+    /* 오늘 날짜 물방울 하이라이트 */
+    .today-droplet {
+      background: var(--accent-active-bg);
+      border-top: 1.5px solid rgba(255, 255, 255, 0.75);
+      box-shadow: var(--accent-active-shadow);
+      font-weight: 700;
+    }
+
+    /* 아이폰 알람 스타일 해/달 스위치 */
+    .alarm-switch-track {
+      width: 44px;
+      height: 24px;
+      border-radius: 9999px;
+      padding: 2px;
+      background: rgba(209, 213, 219, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      transition: background-color 0.28s cubic-bezier(0.22, 1.2, 0.36, 1);
+      display: flex;
+      align-items: center;
+      cursor: pointer;
+    }
+
+    body.dark-mode .alarm-switch-track {
+      background: rgba(229, 231, 235, 0.35);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .alarm-switch-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #ffffff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+      transform: translateX(0px);
+      transition: transform 0.28s cubic-bezier(0.22, 1.25, 0.36, 1);
+    }
+
+    body.dark-mode .alarm-switch-thumb {
+      transform: translateX(20px);
+      background: #f3f4f6;
+    }
+
+    /* 애플 홈 화면 위젯 흔들림 애니메이션 */
+    @keyframes jiggle {
+      0% { transform: rotate(-0.7deg); }
+      50% { transform: rotate(0.7deg); }
+      100% { transform: rotate(-0.7deg); }
+    }
+
+    .jiggle-mode {
+      animation: jiggle 0.28s infinite ease-in-out;
+      touch-action: none;
+    }
+
+    .shiftable-card {
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .dragging-card {
+      opacity: 0.96;
+      transform: translate3d(0, var(--drag-y, 0px), 0) scale(1.03) !important;
+      animation: none !important;
+      transition: box-shadow 0.18s ease !important;
+      z-index: 50;
+    }
+
+    /* 우측 페이지 인디케이터 */
+    .page-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 9999px;
+      background: rgba(148, 163, 184, 0.35);
+      transition: all 0.32s cubic-bezier(0.22, 1.2, 0.36, 1);
+    }
+
+    .page-dot.active {
+      height: 18px;
+      background: var(--accent-dot);
+    }
+
+    ::-webkit-scrollbar {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- 우측 화면 위치 인디케이터 -->
+  <div class="fixed right-2.5 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center gap-2">
+    <button onclick="goToPage(0)" aria-label="달력 화면" class="page-dot" id="dot-0"></button>
+    <button onclick="goToPage(1)" aria-label="입력 화면" class="page-dot active" id="dot-1"></button>
+    <button onclick="goToPage(2)" aria-label="할 일 목록" class="page-dot" id="dot-2"></button>
+  </div>
+
+  <div id="vertical-pager">
+    <!-- 1번 영역: 상단 달력 화면 (좌우 스와이프로 월 이동) -->
+    <section id="page-0" class="snap-page flex flex-col justify-center px-5 max-w-md mx-auto">
+      <div class="droplet-content w-full">
+        <div class="liquid-glass rounded-[28px] p-5">
+          <!-- 달력 상단 헤더 -->
+          <div class="flex items-center justify-between mb-4 px-1">
+            <button
+              onclick="slideCalendar(-1)"
+              aria-label="이전 달"
+              class="w-8 h-8 rounded-full flex items-center justify-center opacity-70 hover:opacity-100 active:scale-90 transition"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5" />
+              </svg>
+            </button>
+
+            <div class="flex items-center gap-2">
+              <h2 id="calendar-month-title" class="text-[17px] font-semibold tracking-tight">
+                2026년 12월
+              </h2>
+              <button
+                onclick="jumpToTodayMonth()"
+                class="liquid-tab-active px-2.5 py-0.5 rounded-full text-[11px] active:scale-95 transition"
+              >
+                오늘
+              </button>
+            </div>
+
+            <button
+              onclick="slideCalendar(1)"
+              aria-label="다음 달"
+              class="w-8 h-8 rounded-full flex items-center justify-center opacity-70 hover:opacity-100 active:scale-90 transition"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 4.5l7.5 7.5-7.5 7.5" />
+              </svg>
+            </button>
+          </div>
+
+          <!-- 요일 헤더 (일요일 시작, 한 글자 표기) -->
+          <div class="grid grid-cols-7 text-center mb-2">
+            <div class="text-xs font-semibold text-red-500 py-1">일</div>
+            <div class="text-xs font-semibold py-1">월</div>
+            <div class="text-xs font-semibold py-1">화</div>
+            <div class="text-xs font-semibold py-1">수</div>
+            <div class="text-xs font-semibold py-1">목</div>
+            <div class="text-xs font-semibold py-1">금</div>
+            <div class="text-xs font-semibold text-blue-500 py-1">토</div>
+          </div>
+
+          <!-- 좌우 스크롤 월별 그리드 -->
+          <div id="calendar-slider"></div>
+
+          <!-- 날짜 선택 시 음력 날짜 / 공휴일 표시 영역 -->
+          <div id="holiday-caption" class="mt-3 pt-2.5 border-t border-gray-400/20 text-center text-[11px] opacity-75 min-h-[26px]">
+            날짜를 누르면 음력 날짜가 표시됩니다
+          </div>
+        </div>
+
+        <!-- 아래로 내리기 힌트 -->
+        <div class="mt-5 flex justify-center">
+          <button
+            onclick="goToPage(1)"
+            class="text-[11px] opacity-60 flex items-center gap-1 py-1 px-3 rounded-full active:scale-95 transition"
+          >
+            <span>아래로 내려 할 일 추가</span>
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2번 영역: 기본 첫 화면 (동일 선상으로 내려온 날짜 배지 + 해/달 스위치 + 중앙 입력창) -->
+    <section id="page-1" class="snap-page is-active flex flex-col justify-between pt-16 pb-10 px-5 max-w-md mx-auto">
+      <div class="droplet-content flex-1 flex flex-col justify-between">
+        <!-- 상단 행: 중앙 날짜 배지 + 우측 해/달 스위치 동일 선상 배치 -->
+        <div class="relative flex items-center justify-center min-h-[32px]">
+          <button
+            onclick="goToPage(0)"
+            class="liquid-glass px-4 py-1.5 rounded-full text-xs font-medium opacity-80 tracking-tight active:scale-95 transition"
+          >
+            <span id="date-badge">12월 10일 목요일</span>
+          </button>
+
+          <div class="absolute right-0 flex items-center gap-1.5">
+            <!-- 작은 해 픽토그램 -->
+            <svg id="sun-icon" class="w-3.5 h-3.5 transition-opacity" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="4" />
+              <path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41" />
+            </svg>
+
+            <!-- 아이폰 알람 스타일 스위치 -->
+            <button
+              type="button"
+              id="theme-alarm-switch"
+              onclick="toggleDarkMode()"
+              role="switch"
+              aria-checked="false"
+              aria-label="다크 모드 전환"
+              class="alarm-switch-track"
+            >
+              <span class="alarm-switch-thumb"></span>
+            </button>
+
+            <!-- 작은 달 픽토그램 -->
+            <svg id="moon-icon" class="w-3.5 h-3.5 opacity-55 transition-opacity" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- 중앙 할 일 입력창 -->
+        <div class="my-auto">
+          <div class="liquid-glass-pill rounded-full px-6 py-4 flex items-center gap-3">
+            <svg class="w-5 h-5 opacity-65 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            <input
+              id="main-todo-input"
+              type="text"
+              placeholder="무슨 일을 추가할까요?"
+              autocomplete="off"
+              class="w-full bg-transparent border-none outline-none text-[16px] font-normal placeholder:opacity-55"
+            />
+          </div>
+        </div>
+
+        <!-- 하단 목록 이동 안내 -->
+        <div class="flex justify-center">
+          <button
+            onclick="goToPage(2)"
+            class="liquid-glass px-4 py-1.5 rounded-full text-[12px] opacity-80 flex items-center gap-1.5 active:scale-95 transition"
+          >
+            <span>할 일 목록</span>
+            <span id="badge-total-hint" class="font-semibold">0</span>
+            <svg class="w-3.5 h-3.5 opacity-60" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 8.25l-7.5 7.5-7.5-7.5" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3번 영역: 필터 탭(전체/진행중/완료) + 할 일 리스트 -->
+    <section id="page-2" class="snap-page flex flex-col pt-12 pb-6 px-5 max-w-md mx-auto">
+      <div class="droplet-content flex-1 flex flex-col min-h-0">
+        <!-- 상단 필터 탭 & 편집 완료 버튼 -->
+        <div class="flex flex-col items-center gap-2.5 pb-4 flex-shrink-0">
+          <div id="edit-mode-bar" class="hidden w-full flex justify-between items-center px-1">
+            <span class="text-xs opacity-70">카드를 위아래로 끌어 순서를 바꾸거나 삭제하세요</span>
+            <button
+              onclick="exitEditMode()"
+              class="liquid-glass px-3.5 py-1.5 rounded-full text-xs font-semibold active:scale-95 transition"
+            >
+              완료
+            </button>
+          </div>
+
+          <div class="liquid-glass rounded-full p-1.5 inline-flex items-center gap-1">
+            <button
+              onclick="setFilter('all')"
+              id="tab-all"
+              class="liquid-tab-active px-5 py-2 rounded-full text-[13px] transition-all duration-200 flex items-center gap-1.5"
+            >
+              <span>전체</span>
+              <span id="count-all" class="text-[12px] opacity-80">0</span>
+            </button>
+            <button
+              onclick="setFilter('active')"
+              id="tab-active"
+              class="px-5 py-2 rounded-full text-[13px] opacity-75 hover:opacity-100 transition-all duration-200 flex items-center gap-1.5"
+            >
+              <span>진행중</span>
+              <span id="count-active" class="text-[12px] opacity-60">0</span>
+            </button>
+            <button
+              onclick="setFilter('completed')"
+              id="tab-completed"
+              class="px-5 py-2 rounded-full text-[13px] opacity-75 hover:opacity-100 transition-all duration-200 flex items-center gap-1.5"
+            >
+              <span>완료</span>
+              <span id="count-completed" class="text-[12px] opacity-60">0</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 할 일 카드 스크롤 영역 -->
+        <div id="todo-list-container" class="flex-1 overflow-y-auto space-y-3.5 pt-1 pb-12 px-0.5"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'liquid_glass_todos_v4';
+    const THEME_KEY = 'liquid_glass_dark_mode';
+
+    let todos = JSON.parse(localStorage.getItem(STORAGE_KEY)) || [
+      {
+        id: 'sample-1',
+        title: '주간 프로젝트 기획안 정리하기',
+        completed: false,
+        expanded: false,
+        subtasks: [
+          { id: 'sub-1', title: '핵심 목표 및 일정 초안 작성', completed: true }
+        ],
+        matrix: {
+          phases: ['1차', '2차', '3차'],
+          rows: [
+            { id: 'row-1', label: '디자인 시안 검토', checks: [true, true, false] },
+            { id: 'row-2', label: '개발 스펙 확정', checks: [true, false, false] },
+            { id: 'row-3', label: '최종QA 테스트', checks: [false, false, false] }
+          ]
+        }
+      },
+      {
+        id: 'sample-2',
+        title: '운동 및 스트레칭 30분',
+        completed: false,
+        expanded: false,
+        subtasks: [],
+        matrix: null
+      }
+    ];
+
+    let currentFilter = 'all';
+    let isEditMode = false;
+    let isDarkMode = localStorage.getItem(THEME_KEY) === 'true';
+    let pressTimer = null;
+    let dragState = null;
+
+    // ==========================================
+    // 해/달 알람 스위치 다크 모드 제어
+    // ==========================================
+    function applyThemeVisuals() {
+      document.body.classList.toggle('dark-mode', isDarkMode);
+      const sw = document.getElementById('theme-alarm-switch');
+      const sunIcon = document.getElementById('sun-icon');
+      const moonIcon = document.getElementById('moon-icon');
+      if (sw) sw.setAttribute('aria-checked', String(isDarkMode));
+      if (sunIcon) sunIcon.style.opacity = isDarkMode ? '0.45' : '0.95';
+      if (moonIcon) moonIcon.style.opacity = isDarkMode ? '0.95' : '0.45';
+    }
+
+    function toggleDarkMode() {
+      isDarkMode = !isDarkMode;
+      localStorage.setItem(THEME_KEY, String(isDarkMode));
+      applyThemeVisuals();
+      render();
+    }
+
+    // ==========================================
+    // 대한민국 공휴일 및 음력 변환
+    // ==========================================
+    const FIXED_HOLIDAYS = {
+      '01-01': '신정',
+      '03-01': '삼일절',
+      '05-05': '어린이날',
+      '06-06': '현충일',
+      '08-15': '광복절',
+      '10-03': '개천절',
+      '10-09': '한글날',
+      '12-25': '성탄절'
+    };
+
+    const LUNAR_AND_SUB_HOLIDAYS = {
+      '2025-01-27': '임시공휴일',
+      '2025-01-28': '설날 연휴',
+      '2025-01-29': '설날',
+      '2025-01-30': '설날 연휴',
+      '2025-03-03': '삼일절 대체공휴일',
+      '2025-05-05': '어린이날·부처님오신날',
+      '2025-05-06': '대체공휴일',
+      '2025-10-05': '추석 연휴',
+      '2025-10-06': '추석',
+      '2025-10-07': '추석 연휴',
+      '2025-10-08': '추석 대체공휴일',
+      '2026-02-16': '설날 연휴',
+      '2026-02-17': '설날',
+      '2026-02-18': '설날 연휴',
+      '2026-03-02': '삼일절 대체공휴일',
+      '2026-05-24': '부처님오신날',
+      '2026-05-25': '부처님오신날 대체공휴일',
+      '2026-08-17': '광복절 대체공휴일',
+      '2026-09-24': '추석 연휴',
+      '2026-09-25': '추석',
+      '2026-09-26': '추석 연휴',
+      '2026-10-05': '개천절 대체공휴일',
+      '2027-02-06': '설날 연휴',
+      '2027-02-07': '설날',
+      '2027-02-08': '설날 연휴',
+      '2027-02-09': '설날 대체공휴일',
+      '2027-05-13': '부처님오신날',
+      '2027-08-16': '광복절 대체공휴일',
+      '2027-09-14': '추석 연휴',
+      '2027-09-15': '추석',
+      '2027-09-16': '추석 연휴',
+      '2027-10-04': '개천절 대체공휴일',
+      '2027-10-11': '한글날 대체공휴일'
+    };
+
+    function getKoreanHoliday(year, month, day) {
+      const mm = String(month).padStart(2, '0');
+      const dd = String(day).padStart(2, '0');
+      const fullKey = `${year}-${mm}-${dd}`;
+      if (LUNAR_AND_SUB_HOLIDAYS[fullKey]) {
+        return LUNAR_AND_SUB_HOLIDAYS[fullKey];
+      }
+      const fixedKey = `${mm}-${dd}`;
+      return FIXED_HOLIDAYS[fixedKey] || null;
+    }
+
+    function getLunarDateText(year, month, day) {
+      try {
+        const d = new Date(year, month - 1, day);
+        const parts = new Intl.DateTimeFormat('ko-KR-u-ca-chinese', {
+          month: 'numeric',
+          day: 'numeric'
+        }).formatToParts(d);
+        const mPart = parts.find((p) => p.type === 'month');
+        const dPart = parts.find((p) => p.type === 'day');
+        const cleanMonth = mPart ? mPart.value.replace(/월$/, '') : '';
+        const cleanDay = dPart ? dPart.value.replace(/일$/, '') : '';
+        if (cleanMonth && cleanDay) {
+          return `음력 ${cleanMonth}월 ${cleanDay}일`;
+        }
+      } catch (_) {}
+
+      if (year === 2026 && month === 12) {
+        if (day >= 9) {
+          return `음력 11월 ${day - 8}일`;
+        }
+        return `음력 10월 ${day + 22}일`;
+      }
+      return `음력 ${month}월 ${day}일`;
+    }
+
+    // ==========================================
+    // 달력 슬라이더 렌더링 (현재 월 기준 앞뒤 12개월)
+    // ==========================================
+    const MONTH_RANGE = 12;
+    const todayDate = new Date();
+    const baseYear = todayDate.getFullYear();
+    const baseMonth = todayDate.getMonth();
+    let activeMonthOffset = 0;
+
+    function buildMonthData(offset) {
+      const target = new Date(baseYear, baseMonth + offset, 1);
+      const y = target.getFullYear();
+      const m = target.getMonth() + 1;
+      const firstDayOfWeek = target.getDay();
+      const daysInMonth = new Date(y, m, 0).getDate();
+
+      const cells = [];
+      for (let i = 0; i < firstDayOfWeek; i++) {
+        cells.push(null);
+      }
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dow = (firstDayOfWeek + d - 1) % 7;
+        const holiday = getKoreanHoliday(y, m, d);
+        const isToday =
+          y === todayDate.getFullYear() &&
+          m === todayDate.getMonth() + 1 &&
+          d === todayDate.getDate();
+        cells.push({ day: d, dow, holiday, isToday });
+      }
+      while (cells.length % 7 !== 0) {
+        cells.push(null);
+      }
+
+      return { year: y, month: m, cells };
+    }
+
+    function renderCalendarSlider() {
+      const slider = document.getElementById('calendar-slider');
+      slider.innerHTML = '';
+
+      for (let offset = -MONTH_RANGE; offset <= MONTH_RANGE; offset++) {
+        const { year, month, cells } = buildMonthData(offset);
+        const slide = document.createElement('div');
+        slide.className = 'calendar-slide px-0.5';
+
+        const cellsHtml = cells.map((cell) => {
+          if (!cell) {
+            return `<div class="h-10"></div>`;
+          }
+          let colorClass = '';
+          if (cell.dow === 0 || cell.holiday) {
+            colorClass = 'text-red-500 font-medium';
+          } else if (cell.dow === 6) {
+            colorClass = 'text-blue-500 font-medium';
+          }
+
+          const todayClass = cell.isToday ? 'today-droplet' : '';
+          const holidayDot = cell.holiday
+            ? `<span class="w-1 h-1 rounded-full bg-red-400 mt-0.5"></span>`
+            : `<span class="w-1 h-1 mt-0.5 opacity-0"></span>`;
+
+          return `
+            <button
+              type="button"
+              onclick="selectCalendarDay(${year}, ${month}, ${cell.day}, '${cell.holiday ? escapeHtml(cell.holiday) : ''}')"
+              class="h-10 flex flex-col items-center justify-center rounded-2xl transition active:scale-90 ${todayClass}"
+            >
+              <span class="text-[14px] leading-none ${colorClass}">${cell.day}</span>
+              ${holidayDot}
+            </button>
+          `;
+        }).join('');
+
+        slide.innerHTML = `
+          <div class="grid grid-cols-7 gap-y-1 text-center">
+            ${cellsHtml}
+          </div>
+        `;
+        slider.appendChild(slide);
+      }
+
+      requestAnimationFrame(() => {
+        const slideWidth = slider.clientWidth;
+        slider.scrollLeft = slideWidth * MONTH_RANGE;
+        updateCalendarHeader(0);
+      });
+
+      slider.addEventListener('scroll', () => {
+        const slideWidth = slider.clientWidth;
+        if (!slideWidth) return;
+        const idx = Math.round(slider.scrollLeft / slideWidth);
+        const offset = idx - MONTH_RANGE;
+        if (offset !== activeMonthOffset) {
+          activeMonthOffset = offset;
+          updateCalendarHeader(offset);
+        }
+      }, { passive: true });
+    }
+
+    function updateCalendarHeader(offset) {
+      const target = new Date(baseYear, baseMonth + offset, 1);
+      const y = target.getFullYear();
+      const m = target.getMonth() + 1;
+      document.getElementById('calendar-month-title').textContent = `${y}년 ${m}월`;
+    }
+
+    function selectCalendarDay(y, m, d, holidayName) {
+      const lunarText = getLunarDateText(y, m, d);
+      const caption = document.getElementById('holiday-caption');
+      caption.textContent = holidayName
+        ? `${lunarText} · ${holidayName}`
+        : lunarText;
+    }
+
+    function slideCalendar(direction) {
+      const slider = document.getElementById('calendar-slider');
+      const slideWidth = slider.clientWidth;
+      slider.scrollBy({ left: direction * slideWidth, behavior: 'smooth' });
+    }
+
+    function jumpToTodayMonth() {
+      const slider = document.getElementById('calendar-slider');
+      const slideWidth = slider.clientWidth;
+      slider.scrollTo({ left: slideWidth * MONTH_RANGE, behavior: 'smooth' });
+      const now = new Date();
+      selectCalendarDay(
+        now.getFullYear(),
+        now.getMonth() + 1,
+        now.getDate(),
+        getKoreanHoliday(now.getFullYear(), now.getMonth() + 1, now.getDate()) || ''
+      );
+    }
+
+    // ==========================================
+    // 3단 세로 페이저 제어 (2번 화면 기본 시작)
+    // ==========================================
+    const verticalPager = document.getElementById('vertical-pager');
+    const pages = [
+      document.getElementById('page-0'),
+      document.getElementById('page-1'),
+      document.getElementById('page-2')
+    ];
+    let currentPageIndex = 1;
+
+    function setActivePageVisuals(index) {
+      currentPageIndex = index;
+      pages.forEach((p, idx) => {
+        p.classList.toggle('is-active', idx === index);
+        const dot = document.getElementById(`dot-${idx}`);
+        if (dot) dot.classList.toggle('active', idx === index);
+      });
+    }
+
+    function goToPage(index, instant = false) {
+      const pageHeight = verticalPager.clientHeight;
+      verticalPager.scrollTo({
+        top: pageHeight * index,
+        behavior: instant ? 'auto' : 'smooth'
+      });
+      setActivePageVisuals(index);
+    }
+
+    verticalPager.addEventListener('scroll', () => {
+      const pageHeight = verticalPager.clientHeight;
+      if (!pageHeight) return;
+      const idx = Math.round(verticalPager.scrollTop / pageHeight);
+      if (idx !== currentPageIndex && idx >= 0 && idx < pages.length) {
+        setActivePageVisuals(idx);
+      }
+    }, { passive: true });
+
+    // ==========================================
+    // 할 일 데이터, 복제(체크 미완료 초기화) 및 CRUD 로직
+    // ==========================================
+    function saveTodos() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+    }
+
+    function updateDateBadge() {
+      const now = new Date();
+      const days = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+      const text = `${now.getMonth() + 1}월 ${now.getDate()}일 ${days[now.getDay()]}`;
+      document.getElementById('date-badge').textContent = text;
+    }
+
+    const mainInput = document.getElementById('main-todo-input');
+    mainInput.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const text = mainInput.value.trim();
+        if (!text) return;
+        todos.unshift({
+          id: 'todo-' + Date.now(),
+          title: text,
+          completed: false,
+          expanded: false,
+          subtasks: [],
+          matrix: null
+        });
+        mainInput.value = '';
+        saveTodos();
+        render();
+        goToPage(2);
+      }
+    });
+
+    // 할 일 복제: 구조(제목·세부항목·차수표)는 유지하고 체크 상태만 미완료(false)로 초기화
+    function duplicateTodo(id, e) {
+      if (e) e.stopPropagation();
+      if (isEditMode) return;
+      const source = todos.find((t) => t.id === id);
+      if (!source) return;
+
+      const stamp = Date.now();
+      const clonedSubtasks = Array.isArray(source.subtasks)
+        ? source.subtasks.map((s, idx) => ({
+            id: `sub-${stamp}-${idx}`,
+            title: s.title,
+            completed: false
+          }))
+        : [];
+
+      const clonedMatrix = source.matrix
+        ? {
+            phases: [...source.matrix.phases],
+            rows: source.matrix.rows.map((r, idx) => ({
+              id: `row-${stamp}-${idx}`,
+              label: r.label,
+              checks: r.checks.map(() => false)
+            }))
+          }
+        : null;
+
+      const duplicated = {
+        id: `todo-${stamp}`,
+        title: `${source.title} (복사)`,
+        completed: false,
+        expanded: !!source.expanded,
+        subtasks: clonedSubtasks,
+        matrix: clonedMatrix
+      };
+
+      const sourceIdx = todos.findIndex((t) => t.id === id);
+      if (sourceIdx !== -1) {
+        todos.splice(sourceIdx + 1, 0, duplicated);
+      } else {
+        todos.unshift(duplicated);
+      }
+      saveTodos();
+      render();
+    }
+
+    function setFilter(filter) {
+      currentFilter = filter;
+      ['all', 'active', 'completed'].forEach((key) => {
+        const btn = document.getElementById(`tab-${key}`);
+        const countSpan = document.getElementById(`count-${key}`);
+        if (key === filter) {
+          btn.className = 'liquid-tab-active px-5 py-2 rounded-full text-[13px] transition-all duration-200 flex items-center gap-1.5';
+          countSpan.className = 'text-[12px] opacity-80';
+        } else {
+          btn.className = 'px-5 py-2 rounded-full text-[13px] opacity-75 hover:opacity-100 transition-all duration-200 flex items-center gap-1.5';
+          countSpan.className = 'text-[12px] opacity-60';
+        }
+      });
+      render();
+    }
+
+    function toggleTodo(id, e) {
+      if (e) e.stopPropagation();
+      if (isEditMode) return;
+      const todo = todos.find((t) => t.id === id);
+      if (todo) {
+        todo.completed = !todo.completed;
+        saveTodos();
+        render();
+      }
+    }
+
+    function toggleSubtasksPanel(id, e) {
+      if (e) e.stopPropagation();
+      if (isEditMode) return;
+      const todo = todos.find((t) => t.id === id);
+      if (todo) {
+        todo.expanded = !todo.expanded;
+        saveTodos();
+        render();
+        if (todo.expanded) {
+          setTimeout(() => {
+            const subInput = document.getElementById(`sub-input-${id}`);
+            if (subInput) subInput.focus();
+          }, 50);
+        }
+      }
+    }
+
+    function addSubtask(todoId, inputEl) {
+      const text = inputEl.value.trim();
+      if (!text) return;
+      const todo = todos.find((t) => t.id === todoId);
+      if (todo) {
+        todo.subtasks.push({
+          id: 'sub-' + Date.now(),
+          title: text,
+          completed: false
+        });
+        inputEl.value = '';
+        saveTodos();
+        render();
+        setTimeout(() => {
+          const nextInput = document.getElementById(`sub-input-${todoId}`);
+          if (nextInput) nextInput.focus();
+        }, 30);
+      }
+    }
+
+    function toggleSubtask(todoId, subId, e) {
+      if (e) e.stopPropagation();
+      const todo = todos.find((t) => t.id === todoId);
+      if (todo) {
+        const sub = todo.subtasks.find((s) => s.id === subId);
+        if (sub) {
+          sub.completed = !sub.completed;
+          saveTodos();
+          render();
+        }
+      }
+    }
+
+    function deleteSubtask(todoId, subId, e) {
+      if (e) e.stopPropagation();
+      const todo = todos.find((t) => t.id === todoId);
+      if (todo) {
+        const targetSub = todo.subtasks.find((s) => s.id === subId);
+        const label = targetSub ? `"${targetSub.title}"` : '이 세부 항목';
+        if (!window.confirm(`${label}을(를) 정말 삭제할까요?`)) return;
+
+        todo.subtasks = todo.subtasks.filter((s) => s.id !== subId);
+        saveTodos();
+        render();
+      }
+    }
+
+    function createMatrix(todoId, e) {
+      if (e) e.stopPropagation();
+      const todo = todos.find((t) => t.id === todoId);
+      if (!todo || todo.matrix) return;
+      todo.matrix = {
+        phases: ['1차', '2차', '3차'],
+        rows: [
+          { id: 'row-' + Date.now() + '-1', label: '세부 업무 1', checks: [false, false, false] },
+          { id: 'row-' + Date.now() + '-2', label: '세부 업무 2', checks: [false, false, false] }
+        ]
+      };
+      saveTodos();
+      render();
+    }
+
+    function removeMatrix(todoId, e) {
+      if (e) e.stopPropagation();
+      const todo = todos.find((t) => t.id === todoId);
+      if (!todo) return;
+      if (!window.confirm('차수표를 정말 삭제할까요?')) return;
+
+      todo.matrix = null;
+      saveTodos();
+      render();
+    }
+
+    function addMatrixRow(todoId, e) {
+      if (e) e.stopPropagation();
+      const todo = todos.find((t) => t.id === todoId);
+      if (!todo || !todo.matrix) return;
+      const nextNum = todo.matrix.rows.length + 1;
+      todo.matrix.rows.push({
+        id: 'row-' + Date.now(),
+        label: `세부 업무 ${nextNum}`,
+        checks: todo.matrix.phases.map(() => false)
+      });
+      saveTodos();
+      render();
+    }
+
+    function deleteMatrixRow(todoId, rowId, e) {
+      if (e) e.stopPropagation();
+      const todo = todos.find((t) => t.id === todoId);
+      if (!todo || !todo.matrix) return;
+
+      const targetRow = todo.matrix.rows.find((r) => r.id === rowId);
+      const label = targetRow ? `"${targetRow.label}"` : '이 행';
+      if (!window.confirm(`${label} 행을 정말 삭제할까요?`)) return;
+
+      todo.matrix.rows = todo.matrix.rows.filter((r) => r.id !== rowId);
+      if (todo.matrix.rows.length === 0) {
+        todo.matrix = null;
+      }
+      saveTodos();
+      render();
+    }
+
+    function addMatrixPhase(todoId, e) {
+      if (e) e.stopPropagation();
+      const todo = todos.find((t) => t.id === todoId);
+      if (!todo || !todo.matrix) return;
+      const nextPhase = todo.matrix.phases.length + 1;
+      todo.matrix.phases.push(`${nextPhase}차`);
+      todo.matrix.rows.forEach((r) => r.checks.push(false));
+      saveTodos();
+      render();
+    }
+
+    function updateMatrixPhaseLabel(todoId, phaseIdx, newValue) {
+      const todo = todos.find((t) => t.id === todoId);
+      if (!todo || !todo.matrix) return;
+      const trimmed = newValue.trim();
+      if (trimmed) {
+        todo.matrix.phases[phaseIdx] = trimmed;
+        saveTodos();
+      }
+    }
+
+    function updateMatrixRowLabel(todoId, rowId, newValue) {
+      const todo = todos.find((t) => t.id === todoId);
+      if (!todo || !todo.matrix) return;
+      const row = todo.matrix.rows.find((r) => r.id === rowId);
+      if (row) {
+        row.label = newValue.trim() || '세부 업무';
+        saveTodos();
+      }
+    }
+
+    function toggleMatrixCheck(todoId, rowId, phaseIdx, e) {
+      if (e) e.stopPropagation();
+      const todo = todos.find((t) => t.id === todoId);
+      if (!todo || !todo.matrix) return;
+      const row = todo.matrix.rows.find((r) => r.id === rowId);
+      if (row) {
+        row.checks[phaseIdx] = !row.checks[phaseIdx];
+        saveTodos();
+        render();
+      }
+    }
+
+    function deleteTodo(id, e) {
+      if (e) e.stopPropagation();
+      const target = todos.find((t) => t.id === id);
+      const label = target ? `"${target.title}"` : '이 할 일';
+      if (!window.confirm(`${label}을(를) 정말 삭제할까요?`)) return;
+
+      todos = todos.filter((t) => t.id !== id);
+      if (todos.length === 0) isEditMode = false;
+      saveTodos();
+      render();
+    }
+
+    function enterEditMode() {
+      if (isEditMode) return;
+      isEditMode = true;
+      if (navigator.vibrate) navigator.vibrate(25);
+      render();
+    }
+
+    function exitEditMode() {
+      isEditMode = false;
+      dragState = null;
+      render();
+    }
+
+    function getProgress(todo) {
+      const subTotal = todo.subtasks ? todo.subtasks.length : 0;
+      const subDone = todo.subtasks ? todo.subtasks.filter((s) => s.completed).length : 0;
+
+      let matrixTotal = 0;
+      let matrixDone = 0;
+      if (todo.matrix && Array.isArray(todo.matrix.rows)) {
+        todo.matrix.rows.forEach((r) => {
+          matrixTotal += r.checks.length;
+          matrixDone += r.checks.filter(Boolean).length;
+        });
+      }
+
+      const totalItems = subTotal + matrixTotal;
+      if (totalItems === 0) {
+        return todo.completed ? 100 : 0;
+      }
+      return Math.round(((subDone + matrixDone) / totalItems) * 100);
+    }
+
+    // ==========================================
+    // 자연스러운 카드 드래그 순서 변경
+    // ==========================================
+    function startDraggingCard(cardEl, todoId, clientY) {
+      const container = document.getElementById('todo-list-container');
+      const cards = Array.from(container.querySelectorAll('[data-todo-id]'));
+      const draggedIdx = cards.findIndex((el) => el.getAttribute('data-todo-id') === todoId);
+      if (draggedIdx === -1) return;
+
+      const cardRect = cardEl.getBoundingClientRect();
+      const gap = 14;
+      const step = cardRect.height + gap;
+
+      cards.forEach((el) => {
+        el.style.transform = '';
+        el.style.removeProperty('--drag-y');
+        el.classList.remove('dragging-card');
+      });
+
+      cardEl.classList.add('dragging-card');
+      cardEl.style.setProperty('--drag-y', '0px');
+
+      dragState = {
+        todoId,
+        cardEl,
+        cards,
+        draggedIdx,
+        targetIdx: draggedIdx,
+        startY: clientY,
+        step
+      };
+    }
+
+    function updateDragPositions(clientY) {
+      if (!dragState) return;
+      const deltaY = clientY - dragState.startY;
+      dragState.cardEl.style.setProperty('--drag-y', `${deltaY}px`);
+
+      const offsetSteps = Math.round(deltaY / dragState.step);
+      const nextTargetIdx = Math.max(
+        0,
+        Math.min(dragState.cards.length - 1, dragState.draggedIdx + offsetSteps)
+      );
+
+      if (nextTargetIdx === dragState.targetIdx) return;
+      dragState.targetIdx = nextTargetIdx;
+
+      dragState.cards.forEach((el, idx) => {
+        if (idx === dragState.draggedIdx) return;
+
+        let shift = 0;
+        if (dragState.draggedIdx < nextTargetIdx && idx > dragState.draggedIdx && idx <= nextTargetIdx) {
+          shift = -dragState.step;
+        } else if (dragState.draggedIdx > nextTargetIdx && idx >= nextTargetIdx && idx < dragState.draggedIdx) {
+          shift = dragState.step;
+        }
+        el.style.transform = shift ? `translate3d(0, ${shift}px, 0)` : '';
+      });
+    }
+
+    function finishDraggingCard() {
+      if (!dragState) return;
+      const { draggedIdx, targetIdx, cards } = dragState;
+      dragState = null;
+
+      cards.forEach((el) => {
+        el.style.transform = '';
+        el.style.removeProperty('--drag-y');
+        el.classList.remove('dragging-card');
+      });
+
+      if (draggedIdx !== targetIdx) {
+        const visibleIds = cards.map((el) => el.getAttribute('data-todo-id'));
+        const movedId = visibleIds.splice(draggedIdx, 1)[0];
+        visibleIds.splice(targetIdx, 0, movedId);
+
+        const todoMap = new Map(todos.map((t) => [t.id, t]));
+        const visibleSet = new Set(visibleIds);
+        const reorderedVisible = visibleIds.map((id) => todoMap.get(id)).filter(Boolean);
+
+        let visibleCursor = 0;
+        todos = todos.map((item) => {
+          if (visibleSet.has(item.id)) {
+            return reorderedVisible[visibleCursor++];
+          }
+          return item;
+        });
+
+        saveTodos();
+        render();
+      }
+    }
+
+    function bindCardInteractions(cardEl, todoId) {
+      cardEl.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button') || e.target.closest('input')) return;
+
+        if (isEditMode) {
+          startDraggingCard(cardEl, todoId, e.clientY);
+          try { cardEl.setPointerCapture(e.pointerId); } catch (_) {}
+          return;
+        }
+
+        const startY = e.clientY;
+        pressTimer = setTimeout(() => {
+          pressTimer = null;
+          enterEditMode();
+          const updatedCard = document.querySelector(`[data-todo-id="${todoId}"]`);
+          if (updatedCard) {
+            startDraggingCard(updatedCard, todoId, startY);
+          }
+        }, 420);
+      });
+
+      const clearPress = () => {
+        if (pressTimer) {
+          clearTimeout(pressTimer);
+          pressTimer = null;
+        }
+      };
+
+      cardEl.addEventListener('pointerup', clearPress);
+      cardEl.addEventListener('pointercancel', clearPress);
+    }
+
+    document.addEventListener('pointermove', (e) => {
+      if (!dragState) return;
+      e.preventDefault();
+      updateDragPositions(e.clientY);
+    }, { passive: false });
+
+    document.addEventListener('pointerup', () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+      if (dragState) {
+        finishDraggingCard();
+      }
+    });
+
+    document.addEventListener('pointercancel', () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+      if (dragState) {
+        const { cards } = dragState;
+        dragState = null;
+        cards.forEach((el) => {
+          el.style.transform = '';
+          el.style.removeProperty('--drag-y');
+          el.classList.remove('dragging-card');
+        });
+      }
+    });
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getAccentClasses() {
+      return isDarkMode
+        ? {
+            checkOn: 'bg-gray-200 border-gray-200 text-gray-900',
+            checkOff: 'border-gray-500/70 bg-white/10',
+            matrixPhaseText: 'text-gray-200',
+            matrixBtnText: 'text-gray-200 hover:text-white',
+            matrixAddBtn: 'text-gray-200 bg-white/15 border-white/25',
+            barOn: 'bg-gray-200',
+            barNormal: 'bg-gray-300'
+          }
+        : {
+            checkOn: 'bg-sky-400/90 border-sky-400 text-white',
+            checkOff: 'border-gray-300/85 bg-white/55 hover:border-sky-300',
+            matrixPhaseText: 'text-sky-800/80',
+            matrixBtnText: 'text-sky-600 hover:text-sky-700',
+            matrixAddBtn: 'text-sky-700 bg-white/60 border-white/90 hover:bg-white/80',
+            barOn: 'bg-sky-500/85',
+            barNormal: 'bg-sky-400/85'
+          };
+    }
+
+    function renderMatrixHtml(todo) {
+      if (!todo.matrix) return '';
+      const { phases, rows } = todo.matrix;
+      const ac = getAccentClasses();
+
+      const headerCells = phases.map((phase, idx) => `
+        <th class="py-1.5 px-1 text-center font-semibold text-[11px] ${ac.matrixPhaseText} min-w-[44px]">
+          <input
+            type="text"
+            value="${escapeHtml(phase)}"
+            onchange="updateMatrixPhaseLabel('${todo.id}', ${idx}, this.value)"
+            onkeydown="if(event.key==='Enter'){this.blur();}"
+            class="w-full text-center bg-transparent border-none outline-none text-[11px] font-semibold ${ac.matrixPhaseText} rounded px-0.5"
+          />
+        </th>
+      `).join('');
+
+      const bodyRows = rows.map((row) => {
+        const checkCells = phases.map((_, pIdx) => {
+          const isChecked = !!row.checks[pIdx];
+          return `
+            <td class="py-1.5 px-1 text-center">
+              <button
+                onclick="toggleMatrixCheck('${todo.id}', '${row.id}', ${pIdx}, event)"
+                aria-label="${escapeHtml(row.label)} ${escapeHtml(phases[pIdx])} 체크"
+                class="w-5 h-5 mx-auto rounded-full border flex items-center justify-center transition ${
+                  isChecked ? ac.checkOn : ac.checkOff
+                }"
+              >
+                ${
+                  isChecked
+                    ? '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>'
+                    : ''
+                }
+              </button>
+            </td>
+          `;
+        }).join('');
+
+        return `
+          <tr class="border-t border-gray-400/20">
+            <td class="py-1.5 pr-1.5 pl-2">
+              <div class="flex items-center gap-1">
+                <input
+                  type="text"
+                  value="${escapeHtml(row.label)}"
+                  onchange="updateMatrixRowLabel('${todo.id}', '${row.id}', this.value)"
+                  onkeydown="if(event.key==='Enter'){this.blur();}"
+                  class="w-full bg-transparent border-none outline-none text-[12px] font-medium rounded px-1 py-0.5"
+                />
+              </div>
+            </td>
+            ${checkCells}
+            <td class="py-1.5 pr-1.5 text-right w-5">
+              <button
+                onclick="deleteMatrixRow('${todo.id}', '${row.id}', event)"
+                class="opacity-50 hover:opacity-100 text-[10px] px-1"
+                title="행 삭제"
+              >✕</button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      return `
+        <div class="glass-matrix-box rounded-2xl p-2 mt-2.5 overflow-x-auto">
+          <table class="w-full border-collapse">
+            <thead>
+              <tr>
+                <th class="py-1.5 pl-2 pr-1 text-left text-[11px] font-medium opacity-60">세부 업무</th>
+                ${headerCells}
+                <th class="w-5"></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${bodyRows}
+            </tbody>
+          </table>
+          <div class="flex items-center justify-between pt-2 mt-1 border-t border-gray-400/20 px-1.5">
+            <div class="flex items-center gap-2.5">
+              <button
+                onclick="addMatrixRow('${todo.id}', event)"
+                class="text-[11px] font-medium ${ac.matrixBtnText} active:opacity-70"
+              >
+                + 업무 추가
+              </button>
+              <button
+                onclick="addMatrixPhase('${todo.id}', event)"
+                class="text-[11px] font-medium opacity-70 hover:opacity-100 active:opacity-70"
+              >
+                + 차수 추가
+              </button>
+            </div>
+            <button
+              onclick="removeMatrix('${todo.id}', event)"
+              class="text-[11px] opacity-60 hover:text-red-400"
+            >
+              표 삭제
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      const ac = getAccentClasses();
+      document.getElementById('count-all').textContent = todos.length;
+      document.getElementById('count-active').textContent = todos.filter((t) => !t.completed).length;
+      document.getElementById('count-completed').textContent = todos.filter((t) => t.completed).length;
+      document.getElementById('badge-total-hint').textContent = todos.filter((t) => !t.completed).length;
+
+      const editBar = document.getElementById('edit-mode-bar');
+      editBar.classList.toggle('hidden', !isEditMode);
+
+      const filtered = todos.filter((t) => {
+        if (currentFilter === 'active') return !t.completed;
+        if (currentFilter === 'completed') return t.completed;
+        return true;
+      });
+
+      const container = document.getElementById('todo-list-container');
+      container.innerHTML = '';
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 text-xs opacity-60">
+            표시할 할 일이 없습니다
+          </div>
+        `;
+        return;
+      }
+
+      filtered.forEach((todo) => {
+        const progress = getProgress(todo);
+        const card = document.createElement('div');
+        card.setAttribute('data-todo-id', todo.id);
+        card.className = `liquid-glass shiftable-card rounded-[24px] p-4 transition-all duration-200 ${isEditMode ? 'jiggle-mode cursor-grab' : ''}`;
+
+        const deleteBadgeHtml = isEditMode
+          ? `<button
+              onclick="deleteTodo('${todo.id}', event)"
+              aria-label="삭제"
+              class="absolute -top-2 -left-2 w-6 h-6 rounded-full bg-red-500/90 text-white flex items-center justify-center shadow-md active:scale-90 transition z-20"
+            >
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 12h-15" />
+              </svg>
+            </button>`
+          : '';
+
+        const subtasksHtml = todo.expanded && !isEditMode
+          ? `
+            <div class="mt-3.5 pt-3 border-t border-gray-400/20 space-y-2.5">
+              ${todo.subtasks.map((sub) => `
+                <div class="flex items-center justify-between gap-2.5 pl-1">
+                  <button
+                    onclick="toggleSubtask('${todo.id}', '${sub.id}', event)"
+                    class="flex items-center gap-2.5 text-left flex-1 min-w-0"
+                  >
+                    <span class="w-4 h-4 rounded-full border flex items-center justify-center flex-shrink-0 transition ${
+                      sub.completed ? ac.checkOn : ac.checkOff
+                    }">
+                      ${sub.completed ? '<svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>' : ''}
+                    </span>
+                    <span class="text-[13px] truncate ${sub.completed ? 'line-through opacity-50' : ''}">
+                      ${escapeHtml(sub.title)}
+                    </span>
+                  </button>
+                  <button
+                    onclick="deleteSubtask('${todo.id}', '${sub.id}', event)"
+                    class="opacity-50 hover:opacity-100 p-1 text-xs"
+                  >
+                    ✕
+                  </button>
+                </div>
+              `).join('')}
+
+              <div class="flex items-center justify-between gap-2 pl-1 pt-0.5">
+                <div class="flex items-center gap-2 flex-1 min-w-0">
+                  <span class="opacity-70 text-xs font-medium">+</span>
+                  <input
+                    id="sub-input-${todo.id}"
+                    type="text"
+                    placeholder="세부 항목 입력 후 Enter..."
+                    onkeydown="if(!event.isComposing && event.keyCode !== 229 && event.key === 'Enter'){ event.preventDefault(); addSubtask('${todo.id}', this); }"
+                    class="w-full bg-transparent border-none outline-none text-[13px] placeholder:opacity-50"
+                  />
+                </div>
+                <div class="flex items-center gap-1.5 flex-shrink-0">
+                  <button
+                    onclick="duplicateTodo('${todo.id}', event)"
+                    class="px-2.5 py-1 rounded-full text-[11px] font-medium border shadow-sm active:scale-95 transition ${ac.matrixAddBtn}"
+                  >
+                    복제
+                  </button>
+                  ${
+                    !todo.matrix
+                      ? `<button
+                          onclick="createMatrix('${todo.id}', event)"
+                          class="px-2.5 py-1 rounded-full text-[11px] font-medium border shadow-sm active:scale-95 transition ${ac.matrixAddBtn}"
+                        >
+                          + 차수표
+                        </button>`
+                      : ''
+                  }
+                </div>
+              </div>
+
+              ${renderMatrixHtml(todo)}
+            </div>
+          `
+          : '';
+
+        card.innerHTML = `
+          ${deleteBadgeHtml}
+          <div class="flex items-center justify-between gap-3">
+            <button
+              onclick="toggleTodo('${todo.id}', event)"
+              class="glass-checkbox ${todo.completed ? 'checked' : ''}"
+              aria-label="완료 체크"
+            >
+              ${
+                todo.completed
+                  ? '<svg class="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" /></svg>'
+                  : ''
+              }
+            </button>
+
+            <div class="flex-1 min-w-0">
+              <div class="text-[15px] font-medium truncate ${todo.completed ? 'line-through opacity-50' : ''}">
+                ${escapeHtml(todo.title)}
+              </div>
+              <div class="mt-1.5 flex items-center gap-2">
+                <div class="flex-1 h-1.5 bg-gray-400/25 rounded-full overflow-hidden max-w-[120px]">
+                  <div
+                    class="h-full rounded-full transition-all duration-300 ${progress === 100 ? ac.barOn : ac.barNormal}"
+                    style="width: ${progress}%"
+                  ></div>
+                </div>
+                <span class="text-[11px] opacity-60 font-medium">진행률 ${progress}%</span>
+              </div>
+            </div>
+
+            <button
+              onclick="toggleSubtasksPanel('${todo.id}', event)"
+              aria-label="세부 항목"
+              class="p-2 opacity-65 hover:opacity-100 active:opacity-60 transition flex-shrink-0 bg-transparent border-none shadow-none"
+            >
+              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+                <circle cx="12" cy="5.5" r="1.65" />
+                <circle cx="12" cy="12" r="1.65" />
+                <circle cx="12" cy="18.5" r="1.65" />
+              </svg>
+            </button>
+          </div>
+          ${subtasksHtml}
+        `;
+
+        bindCardInteractions(card, todo.id);
+        container.appendChild(card);
+      });
+    }
+
+    // 초기화
+    applyThemeVisuals();
+    updateDateBadge();
+    renderCalendarSlider();
+    render();
+    requestAnimationFrame(() => {
+      goToPage(1, true);
+    });
+  </script>
+</body>
+</html>
+
